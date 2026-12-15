@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Receipt,
   CalendarClock,
+  Mic,
 } from "lucide-react";
 
 type BillingCycle = "yearly" | "monthly";
@@ -34,6 +35,7 @@ export default function ProPage() {
     { feature: "CSV & printable PDF group statements", free: "Included", pro: "Included" },
     { feature: "Category distribution & offline sync queue", free: "Included", pro: "Included" },
     { feature: "AI Receipt & Bill Scanner (Gemini OCR)", free: "Not included", pro: "Included" },
+    { feature: "AI Voice-to-Expense Entry (Speech + Gemini)", free: "Not included", pro: "Included" },
     { feature: "Automated Weekly / Monthly Recurring Bills", free: "Not included", pro: "Included" },
   ];
 
@@ -52,7 +54,7 @@ export default function ProPage() {
             Free everyday ledger. Optional automation when groups need it.
           </h1>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed max-w-2xl">
-            Every group gets unlimited bills, debt simplification, 1-tap UPI links, and exports at zero cost. SplitRupee Pro adds Gemini receipt extraction and scheduled recurring bills for households and regular travel organizers.
+            Every group gets unlimited bills, debt simplification, 1-tap UPI links, and exports at zero cost. SplitRupee Pro adds Gemini receipt extraction, AI voice-to-expense entry, and scheduled recurring bills for households and regular travel organizers.
           </p>
 
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-xs sm:text-sm text-[var(--text-secondary)]">
@@ -236,13 +238,14 @@ export default function ProPage() {
 
             <div className="p-6 sm:p-8 space-y-5">
               <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                Built for flatmates managing recurring monthly bills and travelers capturing restaurant or supermarket receipts directly from photos.
+                Built for flatmates managing recurring monthly bills and travelers capturing restaurant receipts or spoken expenses hands-free.
               </p>
 
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-[color:var(--border-subtle)] text-sm text-[var(--text-primary)] leading-relaxed">
                 {[
                   "Everything included in Free Forever",
                   "AI Receipt & Bill Scanner (Gemini OCR extraction)",
+                  "AI Voice-to-Expense Entry (Speak to split bills)",
                   "Automated Weekly & Monthly Recurring Bills",
                   "Direct Pro activation upon request approval",
                 ].map((item) => (
@@ -280,11 +283,11 @@ export default function ProPage() {
             What SplitRupee Pro automates today
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-            Both Pro modules plug directly into the existing Add Expense and Group Ledger flows.
+            All three Pro modules plug directly into the existing Add Expense and Group Ledger flows.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Workflow 1: AI Receipt OCR */}
           <div className="rounded-2xl border border-[color:var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-5 shadow-[var(--shadow-card)]">
             <div className="flex items-start justify-between gap-4">
@@ -359,6 +362,45 @@ export default function ProPage() {
               <li className="rounded-xl bg-[var(--bg-surface-secondary)] px-3 py-2.5 border border-[var(--border-subtle)]">
                 <span className="font-mono text-[10px] font-semibold uppercase text-[var(--brand-dark)] dark:text-[var(--brand-primary)] block">03 Post</span>
                 <span className="font-medium text-[var(--text-primary)]">Auto-logged due dates</span>
+              </li>
+            </ol>
+          </div>
+
+          {/* Workflow 3: AI Voice-to-Expense Entry */}
+          <div className="rounded-2xl border border-[color:var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-5 shadow-[var(--shadow-card)]">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-gold-bg)] text-[var(--accent-gold-ink)] border border-[var(--accent-gold-border)] shrink-0">
+                  <Mic className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="font-display text-lg font-semibold text-[var(--text-primary)]">
+                    AI Voice-to-Expense Entry
+                  </h3>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Built into the Add Expense modal
+                  </p>
+                </div>
+              </div>
+              <Mic className="h-5 w-5 text-[var(--border-strong)] shrink-0" aria-hidden="true" />
+            </div>
+
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+              Speak naturally in English or Hinglish, such as &ldquo;Paid 1200 for Goa dinner with Rahul&rdquo;. Hybrid browser speech recognition and Gemini AI fill the title, amount, category, payer, and participants for quick review.
+            </p>
+
+            <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs border-t border-[var(--border-subtle)] pt-4">
+              <li className="rounded-xl bg-[var(--bg-surface-secondary)] px-3 py-2.5 border border-[var(--border-subtle)]">
+                <span className="font-mono text-[10px] font-semibold uppercase text-[var(--accent-gold-ink)] block">01 Speak</span>
+                <span className="font-medium text-[var(--text-primary)]">Tap mic &amp; describe</span>
+              </li>
+              <li className="rounded-xl bg-[var(--bg-surface-secondary)] px-3 py-2.5 border border-[var(--border-subtle)]">
+                <span className="font-mono text-[10px] font-semibold uppercase text-[var(--accent-gold-ink)] block">02 Parse</span>
+                <span className="font-medium text-[var(--text-primary)]">Hybrid AI extracts</span>
+              </li>
+              <li className="rounded-xl bg-[var(--bg-surface-secondary)] px-3 py-2.5 border border-[var(--border-subtle)]">
+                <span className="font-mono text-[10px] font-semibold uppercase text-[var(--accent-gold-ink)] block">03 Split</span>
+                <span className="font-medium text-[var(--text-primary)]">Verify &amp; save</span>
               </li>
             </ol>
           </div>

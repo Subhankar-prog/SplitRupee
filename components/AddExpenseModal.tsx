@@ -56,7 +56,10 @@ import {
   Loader2,
   CheckCircle2,
   ListOrdered,
+  Mic,
+  Square,
 } from "lucide-react";
+import { parseVoiceExpenseTranscript } from "@/lib/voiceExpenseParser";
 
 const CATEGORY_ICONS: Record<CategoryName, typeof Utensils> = {
   Food: Utensils,
@@ -377,6 +380,279 @@ export default function AddExpenseModal({
     }
   }
 
+  // Hybrid Voice Expense Entry state (PRO only)
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const [isParsingVoice, setIsParsingVoice] = useState(false);
+  const [voiceTranscript, setVoiceTranscript] = useState("");
+  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const speechRecRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        speechRecRef.current?.stop?.();
+      } catch {}
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+          mediaRecorderRef.current.stop();
+        }
+      } catch {}
+      try {
+        mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      } catch {}
+    };
+  }, []);
+
+  function applyParsedVoiceExpense(d: {
+    title?: string;
+    amount?: number | null;
+    currency?: string;
+    category?: CategoryName;
+    paidById?: string | null;
+    splitType?: SplitTypeName;
+    includedMemberIds?: string[] | null;
+    notes?: string;
+  }) {
+    if (d.title) setTitle(d.title);
+    if (typeof d.amount === "number" && d.amount > 0) {
+      setAmount(roundFigure(d.amount).toString());
+    }
+    if (d.currency) {
+      setCurrency(d.currency);
+      setCustomRate(null);
+    }
+    if (d.category && CATEGORIES.includes(d.category)) {
+      setCategory(d.category);
+    }
+    if (d.paidById && members.some((m) => m.id === d.paidById)) {
+      setPaidById(d.paidById);
+    }
+    if (d.splitType && SPLIT_TYPES.includes(d.splitType)) {
+      setSplitType(d.splitType);
+    }
+    if (Array.isArray(d.includedMemberIds) && d.includedMemberIds.length > 0) {
+      const validIds = d.includedMemberIds.filter((id) => members.some((m) => m.id === id));
+      if (validIds.length > 0) setIncludedMemberIds(validIds);
+    }
+    if (d.notes && !notes.trim()) {
+      setNotes(d.notes);
+    }
+  }
+
+  async function processVoiceTranscriptHybrid(transcriptText: string) {
+    const clean = transcriptText.trim();
+    if (!clean || !currentUser?.isPro) return;
+
+    const memberRefs = members.map((m) => ({ id: m.id, name: m.name }));
+    const localParsed = parseVoiceExpenseTranscript(clean, {
+      members: memberRefs,
+      defaultPayerId: paidById,
+      defaultCurrency: currency,
+    });
+    applyParsedVoiceExpense(localParsed);
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setVoiceFeedback(
+        localParsed.amount
+          ? `Voice parsed offline: ${localParsed.title} (${localParsed.currency} ${localParsed.amount})`
+          : `Voice captured offline: "${clean}"`
+      );
+      return;
+    }
+
+    setIsParsingVoice(true);
+    setVoiceError(null);
+    try {
+      const res = await fetch("/api/expenses/parse-voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: clean,
+          currencyHint: currency,
+          userId: currentUser.id,
+          members: memberRefs,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.ok && json.data) {
+        applyParsedVoiceExpense(json.data);
+        const amtLabel = json.data.amount ? ` (${json.data.currency || currency} ${roundFigure(json.data.amount)})` : "";
+        setVoiceFeedback(`AI filled: ${json.data.title}${amtLabel}`);
+      } else {
+        setVoiceFeedback(
+          localParsed.amount
+            ? `Voice filled: ${localParsed.title} (${localParsed.currency} ${localParsed.amount})`
+            : `Voice captured: "${clean}"`
+        );
+      }
+    } catch {
+      setVoiceFeedback(
+        localParsed.amount
+          ? `Voice filled: ${localParsed.title} (${localParsed.currency} ${localParsed.amount})`
+          : `Voice captured: "${clean}"`
+      );
+    } finally {
+      setIsParsingVoice(false);
+    }
+  }
+
+  async function processVoiceAudioBlob(blob: Blob, mimeType: string) {
+    if (!currentUser?.isPro) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setVoiceError("You're offline. Audio recording requires internet for Gemini transcription.");
+      return;
+    }
+    setIsParsingVoice(true);
+    setVoiceError(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Could not read recorded audio"));
+        reader.readAsDataURL(blob);
+      });
+
+      const res = await fetch("/api/expenses/parse-voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audio: dataUrl,
+          mimeType,
+          currencyHint: currency,
+          userId: currentUser.id,
+          members: members.map((m) => ({ id: m.id, name: m.name })),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok || !json.data) {
+        throw new Error(json.message || json.error || "Could not understand audio clip");
+      }
+      if (json.data.transcript) {
+        setVoiceTranscript(json.data.transcript);
+      }
+      applyParsedVoiceExpense(json.data);
+      const amtLabel = json.data.amount ? ` (${json.data.currency || currency} ${roundFigure(json.data.amount)})` : "";
+      setVoiceFeedback(`AI filled: ${json.data.title}${amtLabel}`);
+    } catch (err: any) {
+      setVoiceError(err?.message || "Could not process voice recording. Please try again.");
+    } finally {
+      setIsParsingVoice(false);
+    }
+  }
+
+  function stopVoiceEntry() {
+    setIsListeningVoice(false);
+    try {
+      speechRecRef.current?.stop?.();
+    } catch {}
+    try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
+    } catch {}
+  }
+
+  async function startVoiceEntry() {
+    if (!currentUser?.isPro) return;
+    if (isListeningVoice) {
+      stopVoiceEntry();
+      return;
+    }
+
+    setVoiceError(null);
+    setVoiceFeedback(null);
+    setVoiceTranscript("");
+
+    const SpeechRecCtor =
+      typeof window !== "undefined"
+        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        : null;
+
+    if (SpeechRecCtor) {
+      try {
+        const rec = new SpeechRecCtor();
+        rec.lang = "en-IN";
+        rec.interimResults = true;
+        rec.continuous = false;
+        let finalTranscript = "";
+        let latestTranscript = "";
+
+        rec.onstart = () => {
+          setIsListeningVoice(true);
+        };
+        rec.onresult = (event: any) => {
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const chunk = event.results[i][0]?.transcript || "";
+            if (event.results[i].isFinal) {
+              finalTranscript += (finalTranscript ? " " : "") + chunk;
+            } else {
+              interim += chunk;
+            }
+          }
+          latestTranscript = `${finalTranscript} ${interim}`.trim();
+          setVoiceTranscript(latestTranscript);
+        };
+        rec.onerror = (event: any) => {
+          setIsListeningVoice(false);
+          if (event?.error === "not-allowed" || event?.error === "service-not-allowed") {
+            setVoiceError("Microphone access denied. Please allow mic permission in your browser.");
+          } else if (event?.error !== "aborted" && event?.error !== "no-speech") {
+            setVoiceError("Voice recognition failed. Please try again or type manually.");
+          }
+        };
+        rec.onend = () => {
+          setIsListeningVoice(false);
+          const spoken = (finalTranscript || latestTranscript).trim();
+          if (spoken) {
+            processVoiceTranscriptHybrid(spoken);
+          }
+        };
+
+        speechRecRef.current = rec;
+        rec.start();
+        return;
+      } catch {
+        // Fall through to MediaRecorder fallback if SpeechRecognition throws on start
+      }
+    }
+
+    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
+        const recorder = new MediaRecorder(stream);
+        audioChunksRef.current = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
+        };
+        recorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          mediaStreamRef.current = null;
+          setIsListeningVoice(false);
+          const mimeType = recorder.mimeType || "audio/webm";
+          const blob = new Blob(audioChunksRef.current, { type: mimeType });
+          if (blob.size > 0) {
+            processVoiceAudioBlob(blob, mimeType);
+          }
+        };
+        mediaRecorderRef.current = recorder;
+        setIsListeningVoice(true);
+        recorder.start();
+      } catch {
+        setIsListeningVoice(false);
+        setVoiceError("Microphone access is unavailable or blocked in this browser.");
+      }
+      return;
+    }
+
+    setVoiceError("Voice input is not supported in this browser.");
+  }
+
   function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -550,6 +826,79 @@ export default function AddExpenseModal({
             {submitError && (
               <div className="rounded-xl border border-[var(--status-negative-border)] bg-[var(--status-negative-bg)] p-3 text-xs text-[var(--status-negative)]">
                 {submitError}
+              </div>
+            )}
+
+            {/* Hybrid Voice-to-Expense Entry (PRO only) */}
+            {currentUser?.isPro && !initialExpense && (
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-secondary)] p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                      <Mic className="h-3.5 w-3.5 text-[var(--accent-gold-ink)] shrink-0" aria-hidden="true" />
+                      <span>Voice Expense Entry</span>
+                      <span className="rounded-full bg-[var(--accent-gold-bg)] text-[var(--accent-gold-ink)] border border-[var(--accent-gold-border)] px-1.5 py-0.5 text-[9px] font-semibold">
+                        PRO
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                      Say e.g. &ldquo;Paid 1200 for Goa dinner equally&rdquo;
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={startVoiceEntry}
+                    disabled={isParsingVoice}
+                    className={`shrink-0 inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors border ${
+                      isListeningVoice
+                        ? "bg-[var(--status-negative-bg)] border-[var(--status-negative-border)] text-[var(--status-negative)]"
+                        : "bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] border-transparent text-[var(--brand-ink)]"
+                    } disabled:opacity-50`}
+                  >
+                    {isParsingVoice ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <span>Parsing...</span>
+                      </>
+                    ) : isListeningVoice ? (
+                      <>
+                        <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                        <span>Stop</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Speak</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {(isListeningVoice || voiceTranscript) && (
+                  <p className="text-[11px] text-[var(--text-primary)] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 break-words">
+                    {voiceTranscript ? (
+                      <>
+                        <span className="text-[var(--text-secondary)] font-medium">Heard: </span>
+                        &ldquo;{voiceTranscript}&rdquo;
+                      </>
+                    ) : (
+                      <span className="text-[var(--text-secondary)]">Listening... speak your expense details now.</span>
+                    )}
+                  </p>
+                )}
+
+                {voiceFeedback && (
+                  <p className="text-[11px] font-medium text-[var(--status-positive)] flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{voiceFeedback}</span>
+                  </p>
+                )}
+
+                {voiceError && (
+                  <p className="text-[11px] font-medium text-[var(--status-negative)]">
+                    {voiceError}
+                  </p>
+                )}
               </div>
             )}
 
