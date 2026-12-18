@@ -30,7 +30,7 @@ export function getShellMode(pathname: string | null | undefined, hasUser: boole
 
   if (
     APP_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
-    (hasUser && pathname.startsWith("/profile"))
+    (hasUser && (pathname === "/" || pathname.startsWith("/profile")))
   ) {
     return "app";
   }

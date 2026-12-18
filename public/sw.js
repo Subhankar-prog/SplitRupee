@@ -1,6 +1,6 @@
-// SplitRupee Production Service Worker (PWA Offline Engine v15)
-const CACHE_NAME = "splitrupee-pwa-v15";
-const RSC_CACHE_NAME = "splitrupee-rsc-v15";
+// SplitRupee Production Service Worker (PWA Offline Engine v16)
+const CACHE_NAME = "splitrupee-pwa-v16";
+const RSC_CACHE_NAME = "splitrupee-rsc-v16";
 
 // Lean precache list: fast installation in <500ms on mobile connections
 const PRECACHE_URLS = [
@@ -234,15 +234,11 @@ self.addEventListener("fetch", (event) => {
           const canonical = getCanonicalUrl(request.url);
           const cache = await caches.open(CACHE_NAME);
 
-          // 1. Instant Cache Match: requested URL, canonical, pathname, shells, or offline fallback
-          const isRootOrDashboard = url.pathname === "/" || url.pathname === "/dashboard";
+          // 1. Instant Cache Match: strictly match the requested route (never cross-serve "/" and "/dashboard")
           let cachedPage =
             (await cache.match(canonical, { ignoreSearch: true })) ||
             (await cache.match(request, { ignoreSearch: true })) ||
             (await cache.match(url.pathname, { ignoreSearch: true })) ||
-            (isRootOrDashboard
-              ? (await cache.match("/dashboard", { ignoreSearch: true })) || (await cache.match("/", { ignoreSearch: true }))
-              : null) ||
             (url.pathname.startsWith("/groups/") ? await cache.match("/__shell__/group", { ignoreSearch: true }) : null) ||
             (url.pathname.startsWith("/join/") ? await cache.match("/__shell__/join", { ignoreSearch: true }) : null) ||
             (await cache.match("/offline", { ignoreSearch: true }));
