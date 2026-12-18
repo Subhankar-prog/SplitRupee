@@ -23,10 +23,68 @@ const manrope = localFont({
   display: "swap",
 });
 
+const BASE_URL = "https://splitrupee.vercel.app";
+
 export const metadata: Metadata = {
-  title: "SplitRupee: Personal & Group Expense Management",
+  metadataBase: new URL(BASE_URL),
+  title: {
+    default: "SplitRupee — Group Expense Tracker & 1-Tap UPI Split App",
+    template: "%s | SplitRupee",
+  },
   description:
-    "Split expenses, manage group budgets, minimize debts, and settle up via UPI with calm clarity.",
+    "Split trip, flatmate, and dinner expenses cleanly with SplitRupee. Simplify group debts, scan bills with AI, and settle up in 1 tap via Google Pay, PhonePe, or Paytm.",
+  applicationName: "SplitRupee",
+  keywords: [
+    "SplitRupee",
+    "Split Rupee",
+    "group expense tracker",
+    "UPI bill split app",
+    "split expenses India",
+    "trip expense manager",
+    "flatmate expense tracker",
+    "Splitwise alternative India",
+  ],
+  authors: [{ name: "SplitRupee" }],
+  creator: "SplitRupee",
+  publisher: "SplitRupee",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    url: BASE_URL,
+    siteName: "SplitRupee",
+    title: "SplitRupee — Group Expense Tracker & 1-Tap UPI Split App",
+    description:
+      "Split trip, flatmate, and dinner expenses cleanly. Simplify group debts and settle up in 1 tap via UPI.",
+    images: [
+      {
+        url: "/images/showcase/group-passbook-light.png",
+        width: 1200,
+        height: 630,
+        alt: "SplitRupee Group Expense Ledger & UPI Settlements",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "SplitRupee — Group Expense Tracker & 1-Tap UPI Split App",
+    description:
+      "Split trip, flatmate, and dinner expenses cleanly. Simplify group debts and settle up in 1 tap via UPI.",
+    images: ["/images/showcase/group-passbook-light.png"],
+  },
   manifest: "/manifest.json",
   icons: {
     icon: "/icon.svg",
@@ -37,6 +95,37 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
     title: "SplitRupee",
   },
+};
+
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${BASE_URL}/#website`,
+      url: BASE_URL,
+      name: "SplitRupee",
+      alternateName: "Split Rupee",
+      description:
+        "Indian group expense-sharing and 1-tap UPI settlement platform for trips, flatmates, and friends.",
+      inLanguage: "en-IN",
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${BASE_URL}/#app`,
+      name: "SplitRupee",
+      applicationCategory: "FinanceApplication",
+      operatingSystem: "Web, Android, iOS",
+      url: BASE_URL,
+      description:
+        "Split expenses, simplify group debts, track trip budgets, and settle up via UPI links and QR codes.",
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "INR",
+      },
+    },
+  ],
 };
 
 export const viewport: Viewport = {
@@ -61,6 +150,12 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(STRUCTURED_DATA),
+          }}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `
